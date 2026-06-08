@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Engineering RAG Demo</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: system-ui, sans-serif; background: #f3f4f6; padding: 2rem; color: #111; }
+    h1 { text-align: center; font-size: 1.5rem; margin-bottom: 2rem; color: #1f2937; }
+    .input-row { display: flex; gap: 0.75rem; max-width: 720px; margin: 0 auto 2rem; }
+    input[type="text"] {
+      flex: 1; padding: 0.65rem 1rem; border: 1px solid #d1d5db;
+      border-radius: 6px; font-size: 0.95rem; outline: none;
+    }
+    input[type="text"]:focus { border-color: #2563eb; box-shadow: 0 0 0 2px #bfdbfe; }
+    button {
+      padding: 0.65rem 1.25rem; background: #2563eb; color: white;
+      border: none; border-radius: 6px; cursor: pointer; font-size: 0.95rem; font-weight: 500;
+    }
+    button:hover { background: #1d4ed8; }
+    button:disabled { background: #93c5fd; cursor: not-allowed; }
+    .columns { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; max-width: 1200px; margin: 0 auto; }
+    .card { background: white; border-radius: 8px; padding: 1.5rem; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+    .card-label {
+      font-size: 0.72rem; font-weight: 600; text-transform: uppercase;
+      letter-spacing: 0.08em; color: #6b7280; margin-bottom: 1rem;
+    }
+    .rag-label { color: #2563eb; }
+    .answer { font-size: 0.93rem; line-height: 1.65; min-height: 3rem; white-space: pre-wrap; }
+    .placeholder { color: #9ca3af; font-style: italic; }
+    .context-block { margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid #f0f0f0; }
+    .context-label { font-size: 0.72rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: #9ca3af; margin-bottom: 0.6rem; }
+    .context-item {
+      font-size: 0.82rem; color: #4b5563; background: #f9fafb;
+      border-left: 3px solid #bfdbfe; padding: 0.5rem 0.75rem;
+      border-radius: 0 4px 4px 0; margin-bottom: 0.5rem; line-height: 1.5;
+    }
+  </style>
+</head>
+<body>
+  <h1>Engineering RAG Demo</h1>
+
+  <div class="input-row">
+    <input type="text" id="query" placeholder="Ask something about the engineering facility…" />
+    <button id="btn" onclick="ask()">Ask</button>
+  </div>
+
+  <div class="columns">
+    <div class="card">
+      <div class="card-label rag-label">With RAG — retrieval + generation</div>
+      <div class="answer placeholder" id="rag-answer">Ask a question to see the RAG answer here.</div>
+      <div class="context-block" id="context-block" style="display:none">
+        <div class="context-label">Retrieved context</div>
+        <div id="context-items"></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-label">Direct — no retrieval</div>
+      <div class="answer placeholder" id="direct-answer">Ask a question to see the direct answer here.</div>
+    </div>
+  </div>
+
+  <script>
+    async function ask() {
+      const query = document.getElementById("query").value.trim();
+      if (!query) return;
+
+      const btn = document.getElementById("btn");
+      btn.disabled = true;
+
+      document.getElementById("rag-answer").className = "answer placeholder";
+      document.getElementById("rag-answer").textContent = "Thinking…";
+      document.getElementById("direct-answer").className = "answer placeholder";
+      document.getElementById("direct-answer").textContent = "Thinking…";
+      document.getElementById("context-block").style.display = "none";
+
+      const [ragRes, directRes] = await Promise.allSettled([
+        fetch("/ask",        { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ query }) }),
+        fetch("/ask-direct", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ query }) }),
+      ]);
+
+      if (ragRes.status === "fulfilled" && ragRes.value.ok) {
+        const data = await ragRes.value.json();
+        document.getElementById("rag-answer").className = "answer";
+        document.getElementById("rag-answer").textContent = data.answer;
+        if (data.context_used?.length) {
+          document.getElementById("context-items").innerHTML =
+            data.context_used.map(c => `<div class="context-item">${c}</div>`).join("");
+          document.getElementById("context-block").style.display = "block";
+        }
+      } else {
+        document.getElementById("rag-answer").textContent = "Error — check the server logs.";
+      }
+
+      if (directRes.status === "fulfilled" && directRes.value.ok) {
+        const data = await directRes.value.json();
+        document.getElementById("direct-answer").className = "answer";
+        document.getElementById("direct-answer").textContent = data.answer;
+      } else {
+        document.getElementById("direct-answer").textContent = "Error — check the server logs.";
+      }
+
+      btn.disabled = false;
+    }
+
+    document.getElementById("query").addEventListener("keydown", e => {
+      if (e.key === "Enter") ask();
+    });
+  </script>
+</body>
+</html>
